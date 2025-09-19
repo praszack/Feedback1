@@ -1,23 +1,25 @@
 # Mayna Diamonds Feedback System
 
-A complete feedback form system that stores data in Excel files with a modern, responsive design.
+A complete feedback form system that stores data in Google Sheets using Google Apps Script with a modern, responsive design.
 
 ## 🚀 Features
 
 - ✨ Modern, responsive feedback form
-- 📊 Data storage in Excel (.xlsx) format
+- 📊 Real-time data storage in Google Sheets
+- 🔗 Google Apps Script integration (no API keys needed!)
 - 🌟 5-star rating system
 - ✅ Multi-select options for preferences
 - 📱 Mobile-friendly design
 - 🔄 Real-time form submission
-- 📈 Easy data viewing and export
+- 📈 Easy data viewing directly in Google Sheets
+- 🆓 Completely free solution
 
 ## 📋 Prerequisites
 
 - Node.js (v14 or higher)
 - npm (comes with Node.js)
 
-## 🛠️ Local Setup Instructions
+## 🛠️ Setup Instructions
 
 ### 1. Install Dependencies
 ```bash
@@ -25,7 +27,20 @@ cd "C:\Users\prash\OneDrive\Documents\New workflow"
 npm install
 ```
 
-### 2. Start the Server
+### 2. Set up Google Apps Script Integration
+```bash
+npm run setup
+```
+
+This will run an interactive script that guides you through:
+- Creating a Google Sheet
+- Setting up the Google Apps Script
+- Configuring the webhook URL
+- Testing the connection
+
+**Alternative manual setup**: Follow the instructions in `GOOGLE_APPS_SCRIPT_SETUP.md`
+
+### 3. Start the Server
 ```bash
 npm start
 ```
@@ -39,15 +54,19 @@ npm start
 
 ```
 ├── package.json              # Dependencies and scripts
-├── server.js                 # Backend server with Excel integration
+├── server.js                 # Backend server with Google Apps Script integration
+├── google-apps-script.js     # Google Apps Script code
+├── deploy-google-script.js   # Interactive deployment helper
 ├── mayna-diamonds-feedback.html  # Frontend form
-├── feedback_data.xlsx        # Excel file (auto-created)
+├── GOOGLE_APPS_SCRIPT_SETUP.md   # Manual setup guide
+├── GOOGLE_SHEETS_SETUP.md    # Alternative Google Sheets API setup
+├── .env                      # Environment configuration
 └── README.md                 # This file
 ```
 
-## 📊 Excel File Structure
+## 📊 Google Sheet Structure
 
-The system automatically creates an Excel file with these columns:
+The system automatically creates a Google Sheet with these columns:
 - **Submission Date**: Date of form submission
 - **Submission Time**: Time of form submission  
 - **Liked Most**: What customers liked most (can be multiple)
@@ -57,12 +76,26 @@ The system automatically creates an Excel file with these columns:
 - **Name**: Customer name
 - **WhatsApp Number**: Contact number
 
+✅ **Benefits of Google Sheets Integration:**
+- Real-time data updates
+- No file storage limitations
+- Easy sharing and collaboration
+- Built-in data analysis tools
+- Automatic backups
+- Free forever (within Google's limits)
+
 ## 🔗 API Endpoints
 
 - `GET /` - Serves the feedback form
-- `POST /submit-feedback` - Submits feedback data
-- `GET /view-feedback` - View all feedback data as JSON
+- `POST /submit-feedback` - Submits feedback data to Google Sheet
+- `GET /view-feedback` - View all feedback data from Google Sheet as JSON
 - `GET /health` - Server health check
+
+## 🛠️ Available Scripts
+
+- `npm start` - Start the server
+- `npm run setup` - Interactive Google Apps Script setup
+- `npm run deploy-script` - Re-run the deployment assistant
 
 ## 🌐 Hosting Options (Zero Cost)
 
@@ -111,24 +144,41 @@ The system automatically creates an Excel file with these columns:
 
 ## ⚠️ Important Notes for Hosting
 
-- Excel files will be stored in the server's file system
-- For production, consider using a database instead of Excel
-- Make sure to backup your Excel files regularly
-- Some free hosting platforms may reset file storage on deploys
+- Data is stored in Google Sheets (no server-side storage needed)
+- Google Apps Script webhooks work from any hosting platform
+- No API keys or complex authentication required
+- Your Google Sheet can be accessed and shared with team members
 
 ## 🔧 Production Considerations
 
 For a production setup, consider:
-- Using a proper database (MongoDB, PostgreSQL)
-- Adding form validation
-- Implementing rate limiting
-- Adding authentication for viewing data
-- Using environment variables for configuration
-- Setting up automated backups
+- Adding form validation and rate limiting
+- Implementing authentication for viewing data
+- Using environment variables for all configuration
+- Setting up monitoring and alerts
+- Adding HTTPS (most hosting platforms provide this automatically)
+
+## 🐛 Troubleshooting
+
+### Google Apps Script Issues
+- **"Google Apps Script not configured"**: Run `npm run setup` again
+- **Data not appearing in sheet**: Check the Apps Script execution log in Google Apps Script editor
+- **Permission errors**: Make sure you deployed the script with "Execute as: Me" and "Access: Anyone"
+
+### Server Issues
+- **"Cannot connect to server"**: Make sure the server is running with `npm start`
+- **"Invalid JSON"**: Check the form data structure in browser developer tools
+- **Timeout errors**: Google Apps Script might be slow; this is normal for the first request
+
+### Form Issues
+- **Form not submitting**: Check browser console for errors
+- **Data missing**: Ensure all required fields are filled
+- **Mobile display issues**: The form is responsive, try refreshing the page
 
 ## 💡 Tips
 
-- The Excel file is automatically created when the server starts
-- Data is appended to the Excel file with each submission
-- You can download the Excel file directly from the server
-- For large amounts of data, consider switching to a database solution
+- The Google Sheet headers are automatically set up by the script
+- Data appears in real-time in your Google Sheet
+- You can share the Google Sheet with team members for collaborative access
+- Use Google Sheets' built-in features for data analysis and visualization
+- The system works within Google's free usage limits (very generous for most use cases)

@@ -1,11 +1,11 @@
 const express = require('express');
 const cors = require('cors');
-const ExcelJS = require('exceljs');
-const fs = require('fs');
+const https = require('https');
 const path = require('path');
+require('dotenv').config();
 
 const app = express();
-const PORT = process.env.PORT || 8080;
+const PORT = process.env.PORT || 3000; // Changed default from 8080 to 3000
 
 // Trust proxy for HTTPS deployment
 if (process.env.NODE_ENV === 'production') {
@@ -20,173 +20,112 @@ app.use(express.urlencoded({ extended: true }));
 // Serve static files (your HTML form)
 app.use(express.static(path.join(__dirname)));
 
-// Path to the Excel file
-const excelFilePath = path.join(__dirname, 'feedback_data.xlsx');
+// Google Apps Script configuration
+const GOOGLE_APPS_SCRIPT_URL = process.env.GOOGLE_APPS_SCRIPT_URL;
 
-// Function to create Excel file if it doesn't exist
-async function createExcelFileIfNotExists() {
-    try {
-        if (!fs.existsSync(excelFilePath)) {
-            console.log('Creating new Excel file...');
-            const workbook = new ExcelJS.Workbook();
-            const worksheet = workbook.addWorksheet('Feedback Data');
-            
-            // Create headers for the feedback data - ensure exact match with append function
-            const headers = [
-                'Submission Date',
-                'Submission Time', 
-                'Liked Most',
-                'Planning to Buy',
-                'Jewel Types',
-                'Experience Rating',
-                'Name',
-                'WhatsApp Number'
-            ];
-            
-            console.log('Adding headers:', headers);
-            
-            // Add headers to worksheet as first row
-            const headerRow = worksheet.addRow(headers);
-            
-            // Style the header row
-            headerRow.font = { bold: true, color: { argb: 'FF000000' } };
-            headerRow.fill = {
-                type: 'pattern',
-                pattern: 'solid',
-                fgColor: { argb: 'FFE6E6E6' }
-            };
-            
-            // Set column widths
-            worksheet.columns = [
-                { width: 15 }, // Submission Date
-                { width: 15 }, // Submission Time
-                { width: 20 }, // Liked Most
-                { width: 15 }, // Planning to Buy
-                { width: 20 }, // Jewel Types
-                { width: 12 }, // Experience Rating
-                { width: 20 }, // Name
-                { width: 18 }  // WhatsApp Number
-            ];
-            
-            // Write the file
-            await workbook.xlsx.writeFile(excelFilePath);
-            
-            console.log('Excel file created successfully at:', excelFilePath);
-        } else {
-            console.log('Excel file already exists at:', excelFilePath);
-        }
-    } catch (error) {
-        console.error('Error creating Excel file:', error.message);
-        console.error('Full error:', error);
-        console.warn('Note: Excel file operations may not work on some hosting platforms.');
-        console.warn('Consider using a database for production deployments.');
-    }
-}
-
-// Function to append data to Excel file
-async function appendToExcel(data) {
-    try {
-        console.log('Appending data to Excel:', data);
+// Google Apps Script helper function
+async function sendToGoogleSheet(data) {
+    return new Promise((resolve, reject) => {
+        const postData = JSON.stringify(data);
         
-        // Check if file exists before reading
-        if (!fs.existsSync(excelFilePath)) {
-            console.log('Excel file not found, creating new one...');
-            await createExcelFileIfNotExists();
+        // Validate URL
+        let url;
+        try {
+            url = new URL(GOOGLE_APPS_SCRIPT_URL);
+        } catch (error) {
+            reject(new Error('Invalid Google Apps Script URL: ' + GOOGLE_APPS_SCRIPT_URL));
+            return;
         }
         
-        // Read existing workbook
-        const workbook = new ExcelJS.Workbook();
-        await workbook.xlsx.readFile(excelFilePath);
-        let worksheet = workbook.getWorksheet('Feedback Data');
-        
-        if (!worksheet) {
-            console.log('Worksheet not found, creating new one...');
-            worksheet = workbook.addWorksheet('Feedback Data');
-            
-            // Add headers if worksheet is new
-            const headers = [
-                'Submission Date',
-                'Submission Time',
-                'Liked Most', 
-                'Planning to Buy',
-                'Jewel Types',
-                'Experience Rating',
-                'Name',
-                'WhatsApp Number'
-            ];
-            worksheet.addRow(headers);
-        }
-        
-        // Prepare new row data
-        const now = new Date();
-        const dateStr = now.toLocaleDateString('en-IN'); // Indian date format
-        const timeStr = now.toLocaleTimeString('en-IN'); // Indian time format
-        
-        // Format arrays as comma-separated strings
-        const likedMost = Array.isArray(data.liked_most) ? data.liked_most.join(', ') : (data.liked_most || '');
-        const jewelTypes = Array.isArray(data.jewel_types) ? data.jewel_types.join(', ') : (data.jewel_types || '');
-        
-        // Create row data as an object for better control
-        const rowData = {
-            'Submission Date': dateStr,
-            'Submission Time': timeStr,
-            'Liked Most': likedMost,
-            'Planning to Buy': data.planning_to_buy || '',
-            'Jewel Types': jewelTypes,
-            'Experience Rating': data.experience_rating || '',
-            'Name': data.name || '',
-            'WhatsApp Number': data.whatsapp || ''
+        const options = {
+            hostname: url.hostname,
+            port: 443,
+            path: url.pathname + url.search,
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Content-Length': Buffer.byteLength(postData)
+            },
+            timeout: 10000 // 10 second timeout
         };
         
-        console.log('Adding row data:', rowData);
-        
-        // Get the next row number
-        const nextRowNumber = worksheet.lastRow ? worksheet.lastRow.number + 1 : 2;
-        console.log('Adding to row number:', nextRowNumber);
-        
-        // Add the row using array format for better compatibility
-        const newRowArray = [
-            dateStr,
-            timeStr,
-            likedMost,
-            data.planning_to_buy || '',
-            jewelTypes,
-            data.experience_rating || '',
-            data.name || '',
-            data.whatsapp || ''
-        ];
-        
-        const newRow = worksheet.addRow(newRowArray);
-        
-        // Auto-fit columns after adding data
-        worksheet.columns.forEach((column, index) => {
-            let maxLength = 0;
-            column.eachCell({ includeEmpty: true }, (cell) => {
-                const columnLength = cell.value ? cell.value.toString().length : 10;
-                if (columnLength > maxLength) {
-                    maxLength = columnLength;
+        const req = https.request(options, (res) => {
+            let responseData = '';
+            
+            res.on('data', (chunk) => {
+                responseData += chunk;
+            });
+            
+            res.on('end', () => {
+                console.log('Google Apps Script response status:', res.statusCode);
+                console.log('Google Apps Script raw response:', responseData);
+                
+                try {
+                    const response = JSON.parse(responseData);
+                    resolve(response);
+                } catch (error) {
+                    // If response isn't JSON, assume success if status is good
+                    if (res.statusCode >= 200 && res.statusCode < 300) {
+                        resolve({ success: true, message: 'Data sent successfully' });
+                    } else {
+                        reject(new Error('HTTP Error ' + res.statusCode + ': ' + responseData));
+                    }
                 }
             });
-            column.width = Math.max(maxLength + 2, 12);
         });
         
-        // Save the file
-        await workbook.xlsx.writeFile(excelFilePath);
+        req.on('error', (error) => {
+            console.error('HTTPS request error:', error);
+            reject(error);
+        });
         
-        console.log('Excel file updated successfully!');
+        req.on('timeout', () => {
+            req.destroy();
+            reject(new Error('Request timed out after 10 seconds'));
+        });
         
-        return { success: true, message: 'Data saved successfully!' };
+        req.write(postData);
+        req.end();
+    });
+}
+
+// Function to send data to Google Apps Script
+async function appendToGoogleSheet(data) {
+    try {
+        console.log('Sending data to Google Apps Script:', data);
+        
+        const result = await sendToGoogleSheet(data);
+        
+        console.log('Google Apps Script response:', result);
+        
+        return { 
+            success: result.success !== false, 
+            message: result.message || 'Data saved successfully!' 
+        };
         
     } catch (error) {
-        console.error('Error writing to Excel:', error);
-        console.error('Error stack:', error.stack);
-        return { success: false, message: 'Error saving data: ' + error.message };
+        console.error('Error sending to Google Apps Script:', error);
+        return { 
+            success: false, 
+            message: 'Error saving data: ' + error.message 
+        };
     }
 }
 
-// Initialize Excel file
+
+// Initialize Google Apps Script
 (async () => {
-    await createExcelFileIfNotExists();
+    try {
+        if (!GOOGLE_APPS_SCRIPT_URL) {
+            console.warn('⚠️  GOOGLE_APPS_SCRIPT_URL not found in environment variables.');
+            console.warn('   Please check GOOGLE_APPS_SCRIPT_SETUP.md for setup instructions.');
+        } else {
+            console.log('🔗 Google Apps Script integration initialized');
+            console.log('📊 Webhook URL:', GOOGLE_APPS_SCRIPT_URL);
+        }
+    } catch (error) {
+        console.error('Error during Google Apps Script initialization:', error.message);
+    }
 })();
 
 // Routes
@@ -198,8 +137,25 @@ app.get('/', (req, res) => {
 app.post('/submit-feedback', async (req, res) => {
     console.log('Received feedback data:', req.body);
     
+    // Validate required configuration
+    if (!GOOGLE_APPS_SCRIPT_URL || GOOGLE_APPS_SCRIPT_URL === 'your_google_apps_script_url_here') {
+        console.error('Google Apps Script URL not configured');
+        return res.status(500).json({
+            success: false,
+            message: 'Google Apps Script not configured. Please check setup instructions.'
+        });
+    }
+    
+    // Basic validation of request data
+    if (!req.body || typeof req.body !== 'object') {
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid request data. Please check your form submission.'
+        });
+    }
+    
     try {
-        const result = await appendToExcel(req.body);
+        const result = await appendToGoogleSheet(req.body);
         
         if (result.success) {
             res.status(200).json({
@@ -232,59 +188,50 @@ app.get('/health', (req, res) => {
     });
 });
 
-// Get feedback data (optional - for viewing data)
+// Get feedback data from Google Apps Script (GET request)
 app.get('/view-feedback', async (req, res) => {
     try {
-        if (fs.existsSync(excelFilePath)) {
-            const workbook = new ExcelJS.Workbook();
-            await workbook.xlsx.readFile(excelFilePath);
-            const worksheet = workbook.getWorksheet('Feedback Data');
-            
-            if (worksheet) {
-                const data = [];
-                const headers = [];
-                
-                // Get headers from first row
-                worksheet.getRow(1).eachCell((cell, cellNumber) => {
-                    headers[cellNumber - 1] = cell.value;
-                });
-                
-                // Get data from subsequent rows
-                worksheet.eachRow((row, rowNumber) => {
-                    if (rowNumber > 1) { // Skip header row
-                        const rowData = {};
-                        row.eachCell((cell, cellNumber) => {
-                            const header = headers[cellNumber - 1];
-                            if (header) {
-                                rowData[header] = cell.value;
-                            }
-                        });
-                        data.push(rowData);
-                    }
-                });
-                
-                res.json({
-                    success: true,
-                    data: data,
-                    total: data.length
-                });
-            } else {
-                res.json({
-                    success: true,
-                    data: [],
-                    total: 0,
-                    message: 'Feedback Data worksheet not found.'
-                });
-            }
-        } else {
-            res.json({
-                success: true,
-                data: [],
-                total: 0,
-                message: 'No feedback data found yet.'
+        if (!GOOGLE_APPS_SCRIPT_URL) {
+            return res.status(500).json({
+                success: false,
+                message: 'Google Apps Script not configured. Please check setup instructions.'
             });
         }
+        
+        // Make GET request to Google Apps Script
+        const url = new URL(GOOGLE_APPS_SCRIPT_URL);
+        const options = {
+            hostname: url.hostname,
+            port: 443,
+            path: url.pathname + url.search,
+            method: 'GET'
+        };
+        
+        const response = await new Promise((resolve, reject) => {
+            const req = https.request(options, (res) => {
+                let data = '';
+                
+                res.on('data', (chunk) => {
+                    data += chunk;
+                });
+                
+                res.on('end', () => {
+                    try {
+                        resolve(JSON.parse(data));
+                    } catch (error) {
+                        resolve({ success: false, message: 'Error parsing response' });
+                    }
+                });
+            });
+            
+            req.on('error', reject);
+            req.end();
+        });
+        
+        res.json(response);
+        
     } catch (error) {
+        console.error('Error reading from Google Apps Script:', error);
         res.status(500).json({
             success: false,
             message: 'Error reading feedback data: ' + error.message
@@ -295,7 +242,14 @@ app.get('/view-feedback', async (req, res) => {
 // Start server
 app.listen(PORT, () => {
     console.log(`🚀 Server running on http://localhost:${PORT}`);
-    console.log(`📊 Excel file will be saved as: ${excelFilePath}`);
+    console.log(`📊 Data will be saved via Google Apps Script:`, GOOGLE_APPS_SCRIPT_URL ? 'Configured' : 'Not configured');
     console.log(`📝 Submit feedback at: http://localhost:${PORT}`);
     console.log(`👀 View feedback data at: http://localhost:${PORT}/view-feedback`);
+    console.log(`⚙️  Health check at: http://localhost:${PORT}/health`);
+    
+    if (!GOOGLE_APPS_SCRIPT_URL) {
+        console.log('');
+        console.log('⚠️  WARNING: Google Apps Script not configured!');
+        console.log('   Please check GOOGLE_APPS_SCRIPT_SETUP.md for setup instructions.');
+    }
 });
